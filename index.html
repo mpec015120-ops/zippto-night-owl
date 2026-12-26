@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Owl • Zippto</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:28px;background:#0b1424;color:#eef4ff;font:16px/1.5 system-ui}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #35435a;padding-bottom:20px}strong,a,small{color:#70e2ce}small{letter-spacing:1.6px;font-weight:bold}h1{font-size:clamp(30px,5vw,54px);line-height:1.08;letter-spacing:-.04em;margin:25px 0 12px}p,span{color:#b8c7df}section,details{background:#142238;border:1px solid #273954;border-radius:16px;padding:20px;margin:14px 0}h2{font-size:21px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}b{display:block;font-size:29px}select{font:inherit;padding:9px;background:#213452;color:white;border-radius:8px}input{accent-color:#70e2ce;width:100%}i{display:block;background:#334760;border-radius:5px;margin:6px 0 14px}em{display:block;height:9px;background:#70e2ce;border-radius:5px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c7df;font-size:13px}summary{cursor:pointer}td,th{padding:7px;text-align:left;border-bottom:1px solid #35435a}table{width:100%;font-size:14px}details{overflow:auto}.bad{color:#ffa28c}@media(max-width:550px){body{padding:14px}.grid{grid-template-columns:1fr 1fr;gap:6px}.grid section{padding:10px;margin:4px 0}b{font-size:21px}span{font-size:14px}}
+</style>
+<header><strong>◕ &nbsp; ZIPPTO &nbsp; / &nbsp; NIGHT OWL</strong><a href="report.pdf">CFO memo + report ↗</a></header>
+<h1>Can midnight pay for itself?</h1>
+<div class="line"><p>28 Sep – 22 Nov 2026 · 00:00–04:00 IST · Delivered orders</p><select id="city" aria-label="City"><option>All cities</option></select></div>
+<div class="grid" id="cards"></div>
+<section><small>STORE ECONOMICS</small><h2>How much of the night bill is covered?</h2><div id="bars"></div><span>100% covers fixed store cost after goods margin, delivery fees, packaging and riders. All 56 nights count.</span></section>
+<section><small>WHAT IF</small><h2>Extra revenue per night order <strong id="extra"></strong></h2>
+<input id="price" aria-label="Additional rupees per night order" type="range" min="0" max="60" value="0"><div id="scenario"></div><span>Fixed footprint and unchanged demand, mix and unit costs. This is a sensitivity test, not a demand forecast.</span></section>
+<section><small>RANDOMIZED TEST · ALL CITIES</small><h2>Free delivery lifted night orders by 14.85%</h2>0.746706 orders per assigned user vs 0.650129 in control. Zero-order users count. The 85.72% repeat rate among night buyers alone cannot establish a lasting habit.</section>
+<h2>Answer table · all cities</h2><p>Open any row for the SQLite query. Q1 covers 16 weeks. Q10 and Q11 audit the raw file.</p><div id="audit"></div>
+<script src="results.js"></script><script>
+const el=id=>document.getElementById(id),money=x=>'₹'+x.toFixed(2),num=x=>x.toLocaleString('en-IN')
+const nights=data.cities.filter(r=>r[1]=='Night')
+for(const r of nights) el('city').add(new Option(r[0]))
+function render(){
+ const rows=data.cities.filter(r=>el('city').selectedIndex===0||r[0]===el('city').value)
+ const totals=period=>rows.filter(r=>r[1]===period).reduce((a,r)=>a.map((x,i)=>x+r[i+2]),[0,0,0,0,0,0])
+ const [n,v,f,g,t,r]=totals('Night'),[d,w]=totals('Day')
+ el('cards').innerHTML=[['Night orders',num(n)],['Night CM / order',money((v-f)/n)],['Day CM / order',money(w/d)],['Night on time',(100*t/n).toFixed(2)+'%'],['Net night GMV','₹'+num(Math.round(g-r))],['Night refund rate',(100*r/g).toFixed(2)+'%'],['Night share',(100*n/(n+d)).toFixed(2)+'%'],['Night AOV',money(g/n)]].map(([k,x])=>'<section><span>'+k+'</span><b class="'+(x.includes('-')?'bad':'')+'">'+x+'</b></section>').join('')
+ el('bars').innerHTML=rows.filter(r=>r[1]=='Night').sort((a,b)=>b[3]-a[3]).map(([name,_,q,m,c])=>'<div class="line">'+name+'<strong>'+(100*m/c).toFixed(1)+'% · '+money((m-c)/q)+'/order</strong></div><i><em style="width:'+100*m/c+'%"></em></i>').join('')
+ const x=Number(el('price').value)
+ el('extra').textContent=money(x)
+ el('scenario').innerHTML='<p>Modelled contribution <strong>'+money((v-f)/n+x)+'/order</strong> · '+money(v+n*x-f)+' total</p><p>At this price, break-even needs <strong>'+num(Math.ceil(f/(v/n+x)))+'</strong> night deliveries over eight weeks. Actual volume was '+num(n)+'.</p>'
+}
+el('price').oninput=el('city').onchange=render
+render()
+for(const [title,sql,cols,rows] of data.answers){
+ const detail=document.createElement('details')
+ detail.innerHTML='<summary>'+title+' &nbsp; <strong>'+rows.map(row=>row.join(' · ')).join(' / ')+'</strong></summary><table>'+[cols,...rows].map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table><pre></pre>'
+ detail.querySelector('pre').textContent=sql
+ el('audit').append(detail)
+}
+</script></html>
