@@ -2,10 +2,23 @@
 <title>Night Owl • Zippto</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:28px;background:#0b1424;color:#eef4ff;font:16px/1.5 system-ui}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #35435a;padding-bottom:20px}strong,a,small{color:#70e2ce}small{letter-spacing:1.6px;font-weight:bold}h1{font-size:clamp(30px,5vw,54px);line-height:1.08;letter-spacing:-.04em;margin:25px 0 12px}p,span{color:#b8c7df}section,details{background:#142238;border:1px solid #273954;border-radius:16px;padding:20px;margin:14px 0}h2{font-size:21px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}b{display:block;font-size:29px}select{font:inherit;padding:9px;background:#213452;color:white;border-radius:8px}input{accent-color:#70e2ce;width:100%}i{display:block;background:#334760;border-radius:5px;margin:6px 0 14px}em{display:block;height:9px;background:#70e2ce;border-radius:5px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c7df;font-size:13px}summary{cursor:pointer}td,th{padding:7px;text-align:left;border-bottom:1px solid #35435a}table{width:100%;font-size:14px}details{overflow:auto}.bad{color:#ffa28c}@media(max-width:550px){body{padding:14px}.grid{grid-template-columns:1fr 1fr;gap:6px}.grid section{padding:10px;margin:4px 0}b{font-size:21px}span{font-size:14px}}
+#monitor button{font:inherit;cursor:pointer;color:#effaff;background:#213452;border:1px solid #466483;padding:6px 12px;border-radius:8px}#monitor button:hover{background:#335379}#monitor button:disabled{opacity:.55}#monitor span{font-size:13px}#monitor h2{margin:14px 0}#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}#tiles b{font-size:22px}#hist{height:74px;display:flex;align-items:end;gap:3px;margin:14px 0 6px}#hist div{flex:1;border-radius:3px}#seek{margin:12px 0}#mode{color:#ffbf68}#health{margin-left:auto}#monitor p{margin:10px 0 2px}@media(max-width:550px){#tiles{grid-template-columns:1fr 1fr}#tiles b{font-size:17px}#monitor h2{margin-bottom:0}#monitor .line{gap:6px}#hist{gap:2px}}
 </style>
 <header><strong>◕ &nbsp; ZIPPTO &nbsp; / &nbsp; NIGHT OWL</strong><a href="report.pdf">CFO memo + report ↗</a></header>
 <h1>Can midnight pay for itself?</h1>
 <div class="line"><p>28 Sep – 22 Nov 2026 · 00:00–04:00 IST · Delivered orders</p><select id="city" aria-label="City"><option>All cities</option></select></div>
+<section id="monitor">
+ <div class="line"><small>NIGHT MONITOR</small><span id="health" role="status">Checking feed…</span><button id="refresh">Check now</button></div>
+ <div class="line"><h2 id="stamp">Waiting for snapshot</h2><span id="mode"></span></div>
+ <div id="tiles"></div>
+ <div id="hist" aria-label="Deliveries by five-minute window"></div>
+ <div class="line"><span>00:00</span><span>Orders per 5 min · IST</span><span>04:00</span></div>
+ <input type="range" id="seek" aria-label="Replay to five-minute window" min="1" max="48" value="48" disabled>
+ <div class="line"><button id="play" disabled>Replay night</button><strong id="window"></strong><button id="latest" disabled>Latest available</button></div>
+ <p id="notice"></p>
+ <span>Feed checked every 30 seconds while open. Replay advances 5 minutes every 2 seconds. Contribution includes the full night’s store bill from midnight.</span>
+</section>
+<h2>Eight-week results</h2>
 <div class="grid" id="cards"></div>
 <section><small>STORE ECONOMICS</small><h2>How much of the night bill is covered?</h2><div id="bars"></div><span>100% covers fixed store cost after goods margin, delivery fees, packaging and riders. All 56 nights count.</span></section>
 <section><small>WHAT IF</small><h2>Extra revenue per night order <strong id="extra"></strong></h2>
@@ -34,4 +47,70 @@ for(const [title,sql,cols,rows] of data.answers){
  detail.querySelector('pre').textContent=sql
  el('audit').append(detail)
 }
+// Only aggregated data is polled. The competition answers above remain fixed.
+const feed='https://mpec015120-ops.github.io/zippto-night-owl/monitor.json'
+const fmtTime=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
+let snap,playing=false,busy=false,follow=true
+function showMonitor(){
+ if(!snap)return
+ const city=el('city').value, chosen=c=>city==='All cities'||c===city
+ const end=+el('seek').value
+ const fixed=Object.entries(snap.fixed).reduce((s,[c,f])=>s+(chosen(c)?f:0),0)
+ let n=0,g=0,t=0,cm=-fixed
+ const volume=Array(48).fill(0)
+ for(const [c,i,q,value,onTime,margin] of snap.bins){
+  if(!chosen(c)||i>=end)continue
+  volume[i]+=q;n+=q;g+=value;t+=onTime;cm+=margin
+ }
+ const peak=Math.max(1,...volume)
+ const age=Date.now()-Date.parse(snap.date+'T00:00:00+05:30')-snap.slots*300000
+ const historical=age>600000||age<0
+ el('mode').textContent=playing||end<snap.slots?'Historical replay':historical?'Archived data · no live orders':'Latest snapshot'
+ el('stamp').textContent=city+' · '+new Date(snap.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})+' · '+fmtTime(end*5)+' IST'
+ el('tiles').innerHTML=[['Delivered',num(n)],['Net GMV','₹'+num(Math.round(g))],['On time',n?(100*t/n).toFixed(1)+'%':'—'],['Contribution',money(cm)]].map(([k,x])=>'<div><span>'+k+'</span><b class="'+(x.includes('-')?'bad':'')+'">'+x+'</b></div>').join('')
+ el('hist').innerHTML=volume.map((v,i)=>'<div title="'+fmtTime(i*5)+' · '+(i<end?v+' orders':'outside selection')+'" style="height:'+Math.max(3,100*v/peak)+'%;background:'+(i>=end?'#35435a':i===end-1?'#ffbf68':'#63d5c4')+'"></div>').join('')
+ el('window').textContent=fmtTime((end-1)*5)+'–'+fmtTime(end*5)+' · '+volume[end-1]+' orders'
+ el('notice').textContent=cm<0?money(-cm)+' short of break-even at this point.':money(cm)+' above break-even at this point.'
+ el('play').textContent=playing?'Pause':end===snap.slots?'Replay night':'Resume'
+}
+function moveTo(i){
+ el('seek').value=i
+ follow=i>=snap.slots
+ if(follow)playing=false
+ showMonitor()
+}
+el('play').onclick=()=>{
+ playing=!playing
+ moveTo(playing&&follow?1:+el('seek').value)
+}
+el('latest').onclick=()=>moveTo(snap.slots)
+el('seek').oninput=()=>{playing=false;moveTo(+el('seek').value)}
+el('city').addEventListener('change',showMonitor)
+setInterval(()=>{if(playing)moveTo(+el('seek').value+1)},2000)
+async function poll(){
+ if(busy)return
+ busy=true
+ const start=performance.now()
+ el('refresh').disabled=true
+ try{
+  const resp=await fetch(feed+'?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)})
+  if(!resp.ok)throw Error('HTTP')
+  const s=await resp.json()
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!Number.isFinite(Date.parse(s.date))||
+     !Number.isInteger(s.slots)||s.slots<1||s.slots>48||
+     !nights.every(([c])=>Number.isFinite(s.fixed[c]))||
+     !s.bins.every(([c,i,q,g,t,m])=>Object.hasOwn(s.fixed,c)&&Number.isInteger(i)&&i>=0&&i<s.slots&&[q,g,t,m].every(Number.isFinite)&&q>=0&&t>=0&&t<=q))throw Error('format')
+  if(!snap||snap.date!==s.date){follow=true;playing=false}
+  snap=s
+  el('seek').max=s.slots
+  for(const id of ['seek','latest','play'])el(id).disabled=false
+  moveTo(follow?s.slots:Math.min(+el('seek').value,s.slots))
+  el('health').textContent='Feed online · '+Math.round(performance.now()-start)+' ms · '+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'})+' IST'
+ }catch{
+  el('health').textContent=snap?'Update failed · retaining previous snapshot':'Feed unavailable · retrying in 30s'
+ }finally{busy=false;el('refresh').disabled=false}
+}
+el('refresh').onclick=poll
+poll()
+setInterval(poll,30000)
 </script></html>
